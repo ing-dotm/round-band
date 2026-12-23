@@ -79,22 +79,23 @@ select{font-size:16px;padding:0 10px}
     <label class="pick" id="pickw"><span>무대</span><select id="pick"></select></label>
     <label class="pick volw"><span>소리</span><input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label></div>
   <div class="row"><canvas id="seek" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas><span id="time">0:00</span></div>
-  <div class="row" id="opt"><button id="search" aria-pressed="true">노래 찾기</button><label class="file">파일 열기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" multiple></label><button id="scr" hidden aria-pressed="false">화면 끄기</button><button id="tap" hidden>박자 맞추기</button><button id="mic" aria-pressed="false">마이크</button><div id="list" aria-label="재생 목록"></div></div>
+  <div class="row" id="opt"><button id="search" aria-pressed="true">노래 찾기</button><label class="file">파일 열기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" multiple></label><button id="scr" hidden aria-pressed="false">화면 끄기</button><button id="ear" hidden aria-pressed="false">듣기 켜기</button><button id="tap" hidden>박자 맞추기</button><button id="mic" aria-pressed="false">마이크</button><div id="list" aria-label="재생 목록"></div></div>
 </footer>
 <dialog id="find" aria-label="노래 찾기">
   <form id="ask"><input id="q" type="search" placeholder="가수, 제목 또는 링크" enterkeyhint="search" autocomplete="off" aria-label="가수나 노래 제목"><button type="button" id="shut">닫기</button></form>
   <label id="how">전곡은 어디로 들을까요?<select id="via"><option value="apple">애플뮤직</option><option value="sp">스포티파이</option><option value="yt">유튜브</option></select></label>
   <ul id="hits"></ul>
-  <p id="tip">노래를 누르면 30초 미리듣기, 전곡을 누르면 위에서 고른 앱으로 끝까지 들어요. 미리듣기 제공: iTunes</p>
+  <p id="tip">노래를 누르면 30초 미리듣기, 전곡을 누르면 위에서 고른 앱으로 끝까지 들어요. 전곡은 마이크로 노랫소리를 듣고 박자를 맞춰요. 소리는 이 기기 안에서만 쓰고 저장하지 않아요. 미리듣기 제공: iTunes</p>
 </dialog>
-<script src="dsp.js?v=4"></script>
-<script src="ai.js?v=4"></script>
-<script src="demos.js?v=4"></script>
-<script src="chars.js?v=4"></script>
-<script src="sets.js?v=4"></script>
-<script src="config.js?v=4"></script>
-<script src="players.js?v=4"></script>
-<script src="app.js?v=4"></script>
-<script src="find.js?v=4"></script>
+<script src="dsp.js?v=5"></script>
+<script src="ai.js?v=5"></script>
+<script src="demos.js?v=5"></script>
+<script src="chars.js?v=5"></script>
+<script src="sets.js?v=5"></script>
+<script src="config.js?v=5"></script>
+<script src="players.js?v=5"></script>
+<script src="lips.js?v=5"></script>
+<script src="app.js?v=5"></script>
+<script src="find.js?v=5"></script>
 </body>
 </html>

@@ -1,23 +1,35 @@
 // 전곡 재생: 유튜브·애플뮤직은 소리 데이터를 주지 않으므로 소리는 그쪽 플레이어가 내고,
 // 캐릭터는 미리듣기에서 분석한 박자와 타점을 마디 단위로 되풀이해 재생 위치에 맞춰 연주한다.
 (function () {
+  // grid: 노래의 박자 눈금(시각 t에 b번째 박, 간격 per). 미리듣기의 박들을 이 눈금 위에 얹어 되풀이한다
   class Loop extends DSP.Track {
     constructor(tr) {
-      super(tr); this.src = tr; const b = tr.beats, bars = Math.max(1, Math.floor((b.length - 3) / 16)) * 16; this.nb = Math.min(bars, Math.max(1, b.length - 2)); this.a = b.length > 4 ? b[1] : 0; this.len = b.length > 4 ? b[1 + this.nb] - this.a : tr.dur; this.off = 0; this.rate = 1; this.taps = [];
+      super(tr); this.src = tr; const b = tr.beats.length > 5 ? tr.beats : Array.from({ length: Math.max(6, tr.dur * 2 | 0) }, (_, i) => i * .5), bars = Math.floor((b.length - 3) / 16) * 16 || Math.floor((b.length - 2) / 4) * 4; this.nb = Math.max(1, bars); this.bs = b.slice(1, this.nb + 2); this.a = this.bs[0]; this.len = this.bs[this.nb] - this.a; this.base = this.len / this.nb; this.grid = { t: 0, b: 0, per: this.base }; this.taps = [];
       this.per = {}; for (const g in tr.ev) this.per[g] = tr.find(tr.ev[g], this.a + this.len) - tr.find(tr.ev[g], this.a);
     }
-    map(t) { const u = (t + this.off) * this.rate, n = Math.floor(u / this.len); return [this.a + u - n * this.len, n]; }
+    beat(t) { const g = this.grid; return g.b + (t - g.t) / g.per; }
+    map(t) { const f = this.beat(t), n = Math.floor(f / this.nb), k = f - n * this.nb, i = Math.min(this.nb - 1, k | 0); return [this.bs[i] + (this.bs[i + 1] - this.bs[i]) * (k - i), n]; }
     level(g, t) { return this.src.level(g, this.map(t)[0]); }
     pitch(t) { return this.src.pitch(this.map(t)[0]); }
     low(t) { return this.src.low(this.map(t)[0]); }
     band(s, t) { return this.src.band(s, this.map(t)[0]); }
-    hit(g, t) { const [p, n] = this.map(t), h = this.src.hit(g, p); return { ...h, since: h.since / this.rate, until: h.until / this.rate, k: h.k + n * this.per[g] }; }
-    beat(t) { const [p, n] = this.map(t); return this.src.beat(p) + n * this.nb; }
-    // 사용자가 박자를 두드리면 가장 가까운 박을 그 순간으로 옮긴다. 네 번 이상이면 빠르기도 맞춘다
+    hit(g, t) { const [p, n] = this.map(t), h = this.src.hit(g, p), r = this.grid.per / this.base; return { ...h, since: h.since * r, until: h.until * r, k: h.k + n * this.per[g] }; }
+    // 두 배·절반 빠르기는 같은 박자로 본다
+    near(p) { while (p > this.base * 1.42) p /= 2; while (p < this.base * .71) p *= 2; return p; }
+    set(t, per, ease = 1) { const f = this.beat(t), d = f - Math.round(f); this.grid = { t, b: f - d * ease, per }; }
+    // 사용자가 두드리면 가장 가까운 박을 그 순간으로 옮긴다. 네 번 이상이면 빠르기도 맞춘다
     tap(t) {
       const l = this.taps; if (l.length && (t - l[l.length - 1] > 2 || t < l[l.length - 1])) l.length = 0; l.push(t); if (l.length > 12) l.shift();
-      if (l.length > 3) { let r = 60 * (l.length - 1) / (t - l[0]) / this.bpm; while (r > 1.45) r /= 2; while (r < .69) r *= 2; const u = (t + this.off) * this.rate; this.rate = r; this.off = u / r - t; }
-      const f = this.beat(t), d = f - Math.round(f); this.off -= d * 60 / this.bpm / this.rate; return l.length;
+      this.set(t, l.length > 3 ? this.near((t - l[0]) / (l.length - 1)) : this.grid.per); return l.length;
+    }
+    get tempo() { return 60 / this.grid.per; }
+    // 귀(마이크)로 들은 박들에 직선을 맞춰 눈금을 따라가게 한다. 박이 고르지 않거나 한 번만 튀면 무시한다
+    follow(ts, bpm) {
+      const n = ts.length; if (n < 5) return; const p = 60 / bpm, k = [0]; for (let i = 1; i < n; i++) k.push(k[i - 1] + Math.max(1, Math.round((ts[i] - ts[i - 1]) / p)));
+      const mk = k.reduce((a, b) => a + b) / n, mt = ts.reduce((a, b) => a + b) / n; let x = 0, y = 0; k.forEach((v, i) => { x += (v - mk) * (ts[i] - mt); y += (v - mk) ** 2; }); const fit = x / y, err = Math.sqrt(k.reduce((a, v, i) => a + (ts[i] - mt - (v - mk) * fit) ** 2, 0) / n); if (!(fit > .2) || err > fit * .12) return;
+      const per = fit, t = mt + (k[n - 1] - mk) * fit;
+      const f = this.beat(t), d = f - Math.round(f), far = Math.abs(d) > .22 || Math.abs(per / this.grid.per - 1) > .06; if (this.locked && far && (this.odd = (this.odd || 0) + 1) < 3) return; this.odd = 0;
+      if (!this.locked || far) this.set(t, per); else this.set(t, this.grid.per + (per - this.grid.per) * .5, .6); this.locked = true;
     }
   }
   const script = (src, ready) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onerror = () => no(Error('플레이어를 불러오지 못했어요. 인터넷 연결을 확인해 주세요')); if (!ready) s.onload = ok; else ready(ok); document.head.append(s); });
@@ -46,11 +58,11 @@
     });
     return { play: () => pos > .3 ? c.resume() : c.play(), pause: () => c.pause(), seek: t => { ck.set(t); c.seek(t); }, time: () => ck.time(), dur: () => len || sg.ms / 1000 || 0, volume() { }, close() { open = false; try { c.destroy(); } catch { } box.replaceChildren(); box.className = ''; box.hidden = true; } };
   }
-  // 애플 퍼가기 플레이어: 개발자 토큰 없이 구독자가 로그인해 전곡을 듣는다. 재생 위치를 알려 주지 않아 시작은 사용자가 맞춘다
+  // 애플 퍼가기 플레이어: 개발자 토큰 없이 구독자가 로그인해 전곡을 듣는다. 재생 상태를 알려 주지 않아, 플레이어를 누른 순간(초점 이동)을 알아채 시작한다
   function embed(sg, on) {
     const box = document.getElementById('tv'), f = document.createElement('iframe'); f.allow = 'autoplay *; encrypted-media *; fullscreen *; clipboard-write'; f.title = '애플뮤직 플레이어'; f.src = `https://embed.music.apple.com/${CONFIG.country || 'kr'}/song/${sg.id}`; box.replaceChildren(f); box.className = 'am'; box.hidden = false;
-    let base = 0, t0 = 0, run = false, timer; const len = sg.ms / 1000 || 240, time = () => base + (run ? (performance.now() - t0) / 1000 : 0), set = (t, r) => { base = t; t0 = performance.now(); run = r; clearTimeout(timer); if (r) timer = setTimeout(() => { base = 0; run = false; on('pause'); }, (len - t) * 1000); };
-    return { manual: true, play() { set(time(), true); on('play'); }, pause() { set(time(), false); }, seek(t) { set(t, run); }, time, dur: () => len, volume() { }, close() { clearTimeout(timer); box.replaceChildren(); box.className = ''; box.hidden = true; } };
+    let base = 0, t0 = 0, run = false, timer; const spy = setInterval(() => { if (document.activeElement === f) { f.blur(); window.focus(); on('tap'); } }, 120); const len = sg.ms / 1000 || 240, time = () => base + (run ? (performance.now() - t0) / 1000 : 0), set = (t, r) => { base = t; t0 = performance.now(); run = r; clearTimeout(timer); if (r) timer = setTimeout(() => { base = 0; run = false; on('pause'); }, (len - t) * 1000); };
+    return { manual: true, play(wait = 0) { set(time() - wait, true); on('play'); }, pause() { set(time(), false); }, seek(t) { set(t, run); }, time: () => Math.max(0, time()), dur: () => len, volume() { }, close() { clearInterval(spy); clearTimeout(timer); box.replaceChildren(); box.className = ''; box.hidden = true; } };
   }
   let mk;
   async function apple(sg, on) {

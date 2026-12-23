@@ -19,8 +19,8 @@ const GUEST = { violin: [186, 184, 185], sax: [192], trumpet: [182, 180], flute:
 
 // ───────── 소리
 let ac, gain, src = null, song = null, songs = [], playing = false, startAt = 0, pos = 0, live = null, mic = null, manual = 'auto', token = 0;
-const audio = () => { if (!ac) { ac = new (window.AudioContext || webkitAudioContext)(); gain = ac.createGain(); gain.gain.value = $('vol').value ** 1.5; gain.connect(ac.destination); } try { navigator.audioSession.type = live ? 'play-and-record' : 'playback'; } catch { } ac.resume(); return ac; };
-let ext = null, hold = 0; const dur = () => ext ? ext.dur() || 1 : song?.buf?.duration || 1;
+const audio = () => { if (!ac) { ac = new (window.AudioContext || webkitAudioContext)(); gain = ac.createGain(); gain.gain.value = $('vol').value ** 1.5; gain.connect(ac.destination); } try { navigator.audioSession.type = live || ear ? 'play-and-record' : 'playback'; } catch { } ac.resume(); return ac; };
+let ext = null, hold = 0, ear = null; const dur = () => ext ? ext.dur() || 1 : song?.buf?.duration || 1;
 const now = () => live ? liveT : ext ? playing ? ext.time() : pos : playing ? clamp(ac.currentTime - startAt - (ac.outputLatency || ac.baseLatency || 0), 0, song.buf.duration) : pos;
 const say = t => { $('msg').textContent = t; };
 function halt() { if (src) { src.onended = null; try { src.stop(); } catch { } src = null; } }
@@ -30,7 +30,7 @@ function start(at) {
   src.onended = () => { if (playing && !live) next(); }; icon(); describe();
 }
 function pause() { pos = now(); playing = false; if (ext) ext.pause(); halt(); icon(); }
-function leave() { ext?.close(); ext = null; $('tap').hidden = $('scr').hidden = true; $('desk').className = ''; }
+function leave() { ext?.close(); ext = null; $('tap').hidden = $('scr').hidden = $('ear').hidden = true; $('desk').className = ''; }
 // 플레이어 화면 켜고 끄기. 유튜브는 영상을 숨긴 채 소리만 트는 것을 허용하지 않아, 끄면 재생도 멈춘다
 function screen(on) {
   $('desk').className = (on ? 'on' : 'off') + (ext?.video ? '' : ' wide'); $('scr').textContent = on ? '화면 끄기' : '화면 켜기'; $('scr').setAttribute('aria-pressed', !on);
@@ -55,7 +55,7 @@ const hint = t => t && (HINT.find(h => h[1].test(t)) || [])[0];
 const voice = s => clamp((s[24] + s[25] + s[26] + s[31] + s[233] + s[249] + s[250] + s[0] * .6 - .012) / .05);
 function judge(list, sg) { const r = AI.scores(AI.mean(list)); if (sg.hint) r[sg.hint] += 1.1; return r; }
 async function open(sg, auto) {
-  const my = ++token; hold = 0; if (live) stopMic(); halt(); leave(); playing = false; pos = 0; song = sg; if (manual !== 'auto') { manual = 'auto'; $('pick').value = 'auto'; } $('title').textContent = sg.name; draw_list(); icon();
+  const my = ++token; hold = 0; if (live) stopMic(); halt(); leave(); if (!sg.full) earOff(); else if (ear) earFresh(); else if (auto && earWanted()) earOn(); playing = false; pos = 0; song = sg; if (manual !== 'auto') { manual = 'auto'; $('pick').value = 'auto'; } $('title').textContent = sg.name; draw_list(); icon();
   try {
     if (!sg.ready) {
       if (sg.demo) { say('연습곡을 만들고 있어요…'); sg.job ||= DEMOS.render(sg.demo); const r = await sg.job; sg.buf = r.buf; sg.segs = r.segs; sg.track = new DSP.Track(await worker(await mono(r.buf))); sg.voice = null; sg.hasVoice = !['jazz', 'edm'].includes(sg.demo.genre); }
@@ -68,22 +68,33 @@ async function open(sg, auto) {
         catch (e) { console.warn(e); sg.segs = [[sg.hint || 'rock', 0]]; sg.hasVoice = true; sg.deaf = true; }
         sg.track = new DSP.Track(await job);
       }
+      if (sg.buf && !sg.demo) sing(sg, sg.buf, sg.url ? sg.x : null);
+      if (sg.title) LIPS.lyrics(sg.title, sg.artist, sg.ms / 1000).then(l => { if (l) { sg.ly = l; sg.hasVoice = true; } });
       if (sg.full) { sg.track = new PLAYERS.Loop(sg.track); sg.segs = [[sg.segs[0][0], 0]]; sg.x = null; sg.buf = null; }
       sg.ready = true; draw_list();
     }
   } catch (e) { if (my === token) { hold = performance.now() + 7000; say(e.message || '노래를 열지 못했어요'); songs = songs.filter(s => s !== sg); const back = songs.find(s => s.ready); if (back) { song = back; $('title').textContent = back.name; } draw_list(); wave(); } return; }
   if (my !== token) return;
   if (sg.full) {
-    say('플레이어를 여는 중이에요…'); $('desk').className = sg.yt ? 'on' : 'on wide'; if (sg.full === 'am') $('desk').className = ''; let e; try { e = await PLAYERS.open(sg, (ev, err) => { if (my !== token || (ext && ext !== e)) return; if (ev === 'play') { playing = true; icon(); describe(); } if (ev === 'pause') { pos = e ? e.time() : 0; playing = false; icon(); } if (ev === 'end') next(); if (ev === 'error') { hold = performance.now() + 9000; say(err.message); } }); } catch (x) { if (my === token) { hold = performance.now() + 9000; say(x?.message || '전곡 재생을 시작하지 못했어요'); $('desk').className = ''; $('tv').hidden = true; } return; }
-    if (my !== token) return e.close(); ext = e; ext.volume(+$('vol').value); $('tap').hidden = false; $('scr').hidden = sg.full === 'am'; $('scr').textContent = '화면 끄기'; $('scr').setAttribute('aria-pressed', 'false'); wave(); if (ext.manual) { hold = performance.now() + 6e5; say('위에서 노래를 틀고, 소리가 나면 재생을 누르세요'); } else if (auto) { start(0); setTimeout(() => { if (ext === e && !playing) { hold = performance.now() + 6000; say(sg.yt || sg.sp ? '플레이어의 재생 버튼을 눌러 주세요' : '재생 버튼을 한 번 더 눌러 주세요'); } }, 2500); } else describe(); return;
+    say('플레이어를 여는 중이에요…'); $('desk').className = sg.yt ? 'on' : 'on wide'; if (sg.full === 'am') $('desk').className = ''; let e; try { e = await PLAYERS.open(sg, (ev, err) => { if (my !== token || (ext && ext !== e)) return; if (ev === 'tap') return tapped(e || ext); if (ev === 'play') { playing = true; icon(); describe(); if (!e?.manual) relyric(sg, e); } if (ev === 'pause') { pos = e ? e.time() : 0; playing = false; icon(); } if (ev === 'end') next(); if (ev === 'error') { hold = performance.now() + 9000; say(err.message); } }); } catch (x) { if (my === token) { hold = performance.now() + 9000; say(x?.message || '전곡 재생을 시작하지 못했어요'); $('desk').className = ''; $('tv').hidden = true; } return; }
+    if (my !== token) return e.close(); ext = e; ext.volume(+$('vol').value); earUI(); $('scr').hidden = sg.full === 'am'; $('scr').textContent = '화면 끄기'; $('scr').setAttribute('aria-pressed', 'false'); wave(); if (ext.manual) { hold = performance.now() + 6e5; say('플레이어에서 노래를 틀면 다 같이 연주를 시작해요'); } else if (auto) { start(0); setTimeout(() => { if (ext === e && !playing) { hold = performance.now() + 6000; say(sg.yt || sg.sp ? '플레이어의 재생 버튼을 눌러 주세요' : '재생 버튼을 한 번 더 눌러 주세요'); } }, 2500); } else describe(); return;
   }
   wave(); if (auto) start(0); describe(); if (sg.x) deep(sg);
 }
+// 목소리만 추려 입 움직임을 만든다. 먼저 크기로, 이어서 '노래하는 중인지'까지 가려 다시 만든다
+async function sing(sg, buf, x) {
+  try {
+    const o = new OfflineAudioContext(2, Math.ceil(buf.duration * 16000), 16000), n = o.createBufferSource(); n.buffer = buf; n.connect(o.destination); n.start(); const b = await o.startRendering(); sg.env = await LIPS.voiceEnv(b.getChannelData(0), buf.numberOfChannels > 1 ? b.getChannelData(1) : null); if (!sg.vox) sg.vox = LIPS.mouth(sg.env, sg.gate);
+    if (!x) return; const p = []; for (let i = 0; i + AI.PATCH <= x.length; i += 4800 * 6) { p.push(...(await AI.listen(x, [0, 1, 2, 3, 4, 5].map(k => i + k * 4800).filter(v => v + AI.PATCH <= x.length))).map(LIPS.sung)); await new Promise(r => setTimeout(r, 15)); } if (p.length > 3) sg.vox = LIPS.mouth(sg.env, LIPS.gate(p, .3));
+  } catch (e) { console.warn(e); }
+}
+// 영상 길이가 음원과 다르면(뮤직비디오 등) 그 길이에 맞는 가사 시간표를 다시 찾는다
+function relyric(sg, e) { if (!e || sg.lyFor) return; const d = e.dur(); if (d < 45) return; sg.lyFor = d; if (Math.abs(d - (sg.ly?.sec || sg.ms / 1000)) > 3.5) { sg.ly = null; LIPS.lyrics(sg.title, sg.artist, d).then(l => { sg.ly = l; if (l) sg.hasVoice = true; }); } }
 async function deep(sg) {
   const x = sg.x; sg.x = null; const n = Math.max(1, Math.floor(x.length / AI.PATCH)), all = [];
   try { for (let i = 0; i < n; i += 6) { all.push(...await AI.listen(x, Array.from({ length: Math.min(6, n - i) }, (_, k) => (i + k) * AI.PATCH))); await new Promise(r => setTimeout(r, 25)); } } catch { return; }
   const sec = AI.PATCH / 16000, whole = judge(all, sg), main = AI.best(whole), K = AI.GENRES;
-  sg.voice = all.map((_, i) => Math.max(...all.slice(Math.max(0, i - 1), i + 2).map(voice))); sg.sec = sec; sg.hasVoice = sg.voice.filter(v => v > .35).length > Math.max(4, n * .1);
+  sg.voice = all.map((_, i) => Math.max(...all.slice(Math.max(0, i - 1), i + 2).map(voice))); sg.sec = sec; if (!sg.url) { sg.gate = LIPS.gate(all.map(LIPS.sung), sec, 1); if (sg.env) sg.vox = LIPS.mouth(sg.env, sg.gate); } sg.hasVoice = !!sg.ly || sg.voice.filter(v => v > .35).length > Math.max(4, n * .1);
   // 장르 흐름: 잠깐 흔들리는 것은 무시하고 오래 이어지는 변화만 장면 전환으로 본다(비터비)
   const Z = all.map((_, i) => { const r = AI.scores(AI.mean(all.slice(Math.max(0, i - 4), i + 5))); return K.map(g => r[g] * .75 + whole[g] * .25 + (g === main ? .35 : 0)); }); const cost = 20; let S = Z[0].slice(); const back = [];
   for (let i = 1; i < n; i++) { let b = 0; for (let k = 1; k < K.length; k++) if (S[k] > S[b]) b = k; const f = [], N = S.map((v, k) => { const stay = v >= S[b] - cost; f.push(stay ? k : b); return (stay ? v : S[b] - cost) + Z[i][k]; }); back.push(f); S = N; }
@@ -97,14 +108,55 @@ const segAt = t => { if (manual !== 'auto') return manual; if (live) return live
 
 // ───────── 마이크: 방에서 나오는 노래를 듣고 바로 반응
 let liveT = 0;
+// 마이크 소리를 16kHz로 줄여 흘려 넣는다
+function capture(a, st, push) {
+  const n = a.createMediaStreamSource(st), p = a.createScriptProcessor(2048, 1, 1), mute = a.createGain(); mute.gain.value = 0; n.connect(p); p.connect(mute).connect(a.destination); let ph = 0; const R = a.sampleRate / 16000;
+  p.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0), o = []; while (ph < d.length) { const w = Math.max(1, Math.round(R)); let v = 0; for (let k = 0; k < w; k++) v += d[Math.min(d.length - 1, (ph | 0) + k)]; o.push(v / w); ph += R; } ph -= d.length; push(o); };
+  return { st, p, n };
+}
+const MICOPT = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+
+// ───────── 귀: 전곡은 소리 데이터를 못 받으므로, 스피커에서 나는 노래를 마이크로 들어 시작·박자·타점·목소리를 맞춘다
+const earWanted = () => { try { return localStorage.ear !== '0'; } catch { return true; } };
+const earFresh = () => { Object.assign(ear, { L: new DSP.Live(), t: 0, ref: .01, heard: 0, quiet: 0, on0: -1, music: 0, sung: 0, good: 0, hot: 0, seen: 0 }); };
+const earOK = () => ear && ear.music > .25 && performance.now() - ear.heard < 700 && ear.L.now > 2;
+function earUI() { const b = $('ear'); b.hidden = !ext; b.textContent = ear ? '듣기 끄기' : '듣기 켜기'; b.setAttribute('aria-pressed', !!ear); $('tap').hidden = !ext || !!ear; }
+async function earOn() {
+  if (ear || !navigator.mediaDevices?.getUserMedia) return; const E = ear = {}; earFresh(); const a = audio();
+  try { E.st = await navigator.mediaDevices.getUserMedia(MICOPT); } catch (e) { if (ear === E) ear = null; audio(); if (ext) { earUI(); hold = performance.now() + 7000; say('마이크 없이 해 볼게요. 박자가 어긋나면 박자 맞추기를 두드려 주세요'); } return; }
+  if (ear !== E) return E.st.getTracks().forEach(t => t.stop());
+  E.io = capture(a, E.st, o => {
+    if (ear !== E) return; E.L.push(o); E.t0 = performance.now(); let e = 0; for (const v of o) e += v * v; e = Math.sqrt(e / o.length); E.ref = Math.max(E.ref * .9993, e, .01); const ms = performance.now();
+    if (e > Math.max(.0025, E.ref * .07)) { if (ms - E.heard > 700) E.on0 = E.L.now - o.length / 16000; E.heard = ms; }
+  }); earUI(); earLoop(E);
+}
+function earOff() { if (!ear) return; const E = ear; ear = null; E.st?.getTracks().forEach(t => t.stop()); E.io?.p.disconnect(); E.io?.n.disconnect(); try { navigator.audioSession.type = 'playback'; } catch { } }
+async function earLoop(E) {
+  while (ear === E) {
+    await new Promise(r => setTimeout(r, 420)); if (ear !== E || !ext) continue; const L = E.L, loud = performance.now() - E.heard < 500, sg = song;
+    if (loud && L.now > 1.1) { let q; try { [q] = await AI.listen(L.recent(1), [0]); } catch { q = null; } if (ear !== E || E.L !== L) continue; const m = q ? q[132] + q[137] * .5 : 1; E.music += (Math.min(1, m) - E.music) * .4; E.sung += ((q ? LIPS.open(LIPS.sung(q)) : 1) - E.sung) * .65; E.hot = m > .3 ? E.hot + 1 : 0; } else E.hot = 0;
+    if (!ext) continue;
+    if (ext.manual) {
+      const since = L.now - E.on0;
+      // 눌러서 시작한 뒤 첫 소리가 들린 순간을 노래의 처음으로 삼는다
+      if (playing && ext.tapAt && E.on0 >= 0 && loud && !ext.fixed && E.hot) { ext.fixed = true; if (performance.now() - ext.tapAt < 12000 && since < 10) ext.seek(since + .05); hold = 0; describe(); }
+      if (!playing && E.hot > 1) { if (pos < 1.5) pos = Math.min(since, 6) + .05; ext.fixed = true; hold = 0; ext.seek(pos); ext.play(); }
+      if (playing) { if (earOK()) E.good++; else if (E.good > 6 && performance.now() - E.heard > 1500) { ext.pause(); pos = Math.max(0, ext.time() - 1.5); ext.seek(pos); playing = false; E.good = 0; icon(); } }
+    }
+    if (playing && earOK() && L.beats.length > 6 && L.count !== E.seen && sg.track.follow) { E.seen = L.count; const n = L.now + (performance.now() - E.t0) / 1000, p = ext.time(); sg.track.follow(L.beats.filter(b => b < L.now && b > L.now - 6).map(b => p - (n - b) - .03), L.bpm); }
+  }
+}
+// 플레이어(애플뮤직)를 누른 순간. 귀가 듣고 있으면 멈춤은 귀가 판단한다
+function tapped(e) {
+  if (!e?.manual) return; const ms = performance.now(); if (!playing) { e.tapAt = ms; e.fixed = false; e.seek(pos); hold = 0; e.play(.9); } else if (!earOK() && ms - (e.tapAt || 0) > 2500) { pause(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && ext?.manual && playing && !earOK() && performance.now() - (ext.tapAt || 0) < 6000) { pause(); pos = 0; ext.seek(0); } });
 async function startMic() {
-  if (playing) pause(); halt(); leave(); ++token;
+  if (playing) pause(); halt(); leave(); earOff(); ++token;
   if (!navigator.mediaDevices?.getUserMedia) return say('이 화면에서는 마이크를 쓸 수 없어요. 노래 파일을 열어 주세요');
-  let st; try { navigator.audioSession.type = 'play-and-record'; } catch { } try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { return say(e.name === 'NotFoundError' ? '마이크를 찾지 못했어요. 노래 파일을 열어 주세요' : '마이크를 쓸 수 없어요. 방금 허용했다면 한 번 더 눌러 보고, 안 되면 노래 파일을 열어 주세요'); }
-  const a = audio(), n = a.createMediaStreamSource(st), p = a.createScriptProcessor(2048, 1, 1), mute = a.createGain(); mute.gain.value = 0; n.connect(p); p.connect(mute).connect(a.destination);
-  const g0 = curG || 'rock'; live = new DSP.Live(); live.genre = g0; live.voice = 0; live.id = Math.random() * 1e6 | 0; liveT = 0; let ph = 0, last = 0; const R = a.sampleRate / 16000;
-  p.onaudioprocess = e => { if (!live) return; const d = e.inputBuffer.getChannelData(0), o = []; while (ph < d.length) { const w = Math.max(1, Math.round(R)); let v = 0; for (let k = 0; k < w; k++) v += d[Math.min(d.length - 1, (ph | 0) + k)]; o.push(v / w); ph += R; } ph -= d.length; live.push(o); };
-  mic = { st, p, n }; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '마이크 끄기'; $('title').textContent = '방에서 나는 노래'; say('스피커로 노래를 틀어 주세요. 듣고 있어요'); icon(); wave(); listenLoop(live);
+  let st; try { navigator.audioSession.type = 'play-and-record'; } catch { } try { st = await navigator.mediaDevices.getUserMedia(MICOPT); } catch (e) { return say(e.name === 'NotFoundError' ? '마이크를 찾지 못했어요. 노래 파일을 열어 주세요' : '마이크를 쓸 수 없어요. 방금 허용했다면 한 번 더 눌러 보고, 안 되면 노래 파일을 열어 주세요'); }
+  const g0 = curG || 'rock'; live = new DSP.Live(); live.genre = g0; live.voice = 0; live.id = Math.random() * 1e6 | 0; liveT = 0; 
+  mic = capture(audio(), st, o => live?.push(o)); $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '마이크 끄기'; $('title').textContent = '방에서 나는 노래'; say('스피커로 노래를 틀어 주세요. 듣고 있어요'); icon(); wave(); listenLoop(live);
 }
 function stopMic() { mic?.st.getTracks().forEach(t => t.stop()); mic?.p.disconnect(); mic?.n.disconnect(); mic = live = null; $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '마이크'; $('title').textContent = song.name; icon(); describe(); wave(); }
 async function listenLoop(L) {
@@ -153,14 +205,24 @@ function describe() { if (!curG || performance.now() < hold) return; const n = c
 
 // ───────── 매 프레임
 const quiet = { since: 9, until: 9, v: 0, nv: 0, k: 0, t: 0 }, still = new DSP.Track({ n: 1, lv: Object.fromEntries('kick bass mid lead snare hat all'.split(' ').map(k => [k, new Uint8Array(1)])), pl: new Uint8Array([120]), pb: new Uint8Array([120]), spec: new Uint8Array(DSP.SPEC), ev: Object.fromEntries('kick bass mid lead snare hat'.split(' ').map(k => [k, []])), bpm: 80, beats: [], dur: 1 });
-let prev = 0, idle = 0, bits = [], bubble = null, star = null, starT = 0;
+let sang = 0, prev = 0, idle = 0, bits = [], bubble = null, star = null, starT = 0;
 function frame(ms) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (ms - prev) / 1000 || .016); prev = ms; idle += dt;
   if (live) { liveT += dt; const e = live.now - .04 - liveT; liveT += Math.abs(e) > .3 ? e : e * .08; }
-  cue(); const on = playing || !!live, T = on ? live || song.track : still, t = on ? now() : idle, hits = {}; for (const g of ['kick', 'snare', 'hat', 'bass', 'mid', 'lead']) hits[g] = on ? T.hit(g, t) : quiet; hits.all = hits.mid;
-  const beat = T.beat(t), lv = {}; for (const g of ['kick', 'bass', 'mid', 'lead', 'snare', 'hat', 'all']) lv[g] = on ? T.level(g, t) : 0;
+  cue(); if (ear) { ear.t += dt; const e = ear.L.now - .04 - ear.t; ear.t += Math.abs(e) > .3 ? e : e * .08; }
+  const on = playing || !!live, E = on && ext && earOK(), T = !on ? still : live || (E ? ear.L : song.track), at = on ? now() : idle, t = E ? ear.t : at, hits = {}; for (const g of ['kick', 'snare', 'hat', 'bass', 'mid', 'lead']) hits[g] = on ? T.hit(g, t) : quiet; hits.all = hits.mid;
+  const beat = E ? song.track.beat(at) : T.beat(t), lv = {}; for (const g of ['kick', 'bass', 'mid', 'lead', 'snare', 'hat', 'all']) lv[g] = on ? T.level(g, t) : 0;
   const s = { T, t, beat, H: hits, lv, play: on, kick: on ? pulse(hits.kick, .22) : 0 }, mv = G[curG].move * (calm.matches ? .35 : 1), slow = curG === 'orchestra' || curG === 'gugak' ? .5 : 1;
-  const voc = !on ? 0 : live ? live.voice : song.voice ? song.voice[clamp(Math.floor(t / song.sec), 0, song.voice.length - 1)] : 1;
+  // 입: 가사 시간표가 있으면 음절대로, 없으면 추려 낸 목소리대로. 귀로 들을 때는 실제로 노래하는지로 한 번 더 거른다
+  let lip = 0, wide = 0;
+  if (on) {
+    const hear = E || live, i = hear ? 0 : (((song.track.map ? song.track.map(at)[0] : at) * 16000 - 512) / 256 | 0);
+    if (hear) { let a = 1, b = 0; const v = T.level('mid', t); for (let k = 0; k < 24; k += 2) { const q = T.level('mid', t - k * .016); a = Math.min(a, q); b = Math.max(b, q); } lip = clamp((v * .5 + (v - a) / (b - a + .08) * .65) * clamp(v * 5 - .4)) * (live ? live.voice : ear.sung); }
+    else lip = song.vox ? song.vox[clamp(i, 0, song.vox.length - 1)] : (song.voice ? song.voice[clamp(Math.floor(at / song.sec), 0, song.voice.length - 1)] : 1) * clamp(lv.mid * .75 + pulse(hits.mid, .2) * .55 - .12);
+    wide = clamp((T.band(15, t) + T.band(16, t) - T.band(11, t) - T.band(12, t)) * .9, -1, 1);
+    if (ext && song.ly) { const [o, w] = LIPS.shape(song.ly, at + .03); if (!E || o > 0) { lip = o * (E ? clamp(.3 + ear.sung) : 1); wide = w; } else lip *= ear.sung > .8 ? .7 : 0; }
+  }
+  sang += (lip - sang) * Math.min(1, dt * 2); const voc = clamp(sang * 3);
   // 조명받을 사람
   starT -= dt; if (starT < 0) { starT = 2.4; const a = cast.filter(c => !c.out && !c.moving && c.base !== 'dancer' && c.base !== 'conductor'); star = on && a.length ? a.reduce((m, c) => { const q = c.act * (/vocal|rapper|pansori/.test(c.base) ? (voc > .4 ? 1.6 : .2) : c.sig === 'lead' ? 1.15 : .8) + Math.random() * .35; return q > m[0] ? [q, c] : m; }, [0, null])[1] : null; }
 
@@ -174,7 +236,7 @@ function frame(ms) {
     c.wait -= dt; const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy); c.moving = d > 3 && c.wait <= 0; if (c.moving) { const v = Math.min(d, Math.max(230, Math.min(620, d * 1.5)) * (c.out ? 1.15 : 1) * dt); c.x += dx / d * v; c.y += dy / d * v; c.step += dt * 13; }
     c.s = mix(c.s, c.ts, dt * 5); if (c.turn > 0) { const b = c.turn; c.turn = Math.max(0, c.turn - dt * 1.7); if (b > .5 && c.turn <= .5 && c.next) { c.look = c.next; c.next = null; puff(c.x, c.y - 90 * c.s, c.look.top); } c.spin = Math.max(.08, Math.abs(Math.cos((1 - c.turn) * Math.PI))); } else c.spin = 1;
     const l = c.look.persona, sing = /vocal|rapper|pansori/.test(c.base), want = !on || c.moving ? 0 : c.base === 'conductor' ? clamp(lv.all * 1.5) : c.base === 'dancer' ? clamp(lv.all * 1.7) : clamp((lv[c.sig] - .1) / .32); c.act = mix(c.act, want, 1 - Math.exp(-dt * (want > c.act ? 14 : 5)));
-    const mw = sing && on ? voc * clamp(lv.mid * .75 + pulse(hits.mid, .2) * .55 - .12) * (c.k.endsWith('2') ? (Math.floor(beat / 8) % 2 ? 1 : .15) : 1) : 0; c.mouthV = mix(c.mouthV || 0, mw, 1 - Math.exp(-dt * 22)); if (sing) c.act = Math.max(c.act * .5, c.mouthV);
+    const mw = sing && on ? lip * (c.k.endsWith('2') ? (Math.floor(beat / 8) % 2 ? 1 : .15) : 1) : 0; c.mouthV = mix(c.mouthV || 0, mw, 1 - Math.exp(-dt * 30)); c.mouthW = mix(c.mouthW || 0, wide, 1 - Math.exp(-dt * 22)); if (sing) c.act = Math.max(c.act * .5, c.mouthV);
     c.excite = Math.max(0, c.excite - dt * .55); const go = on ? .35 + .65 * clamp(lv.all * 1.4) : .28, B = beat * slow + (sing ? 0 : 0), sw = Math.sin(B * Math.PI + (c.id % 2 && curG !== 'metal' ? 0 : .5)), dn = .5 + .5 * Math.cos(B * TAU);
     c.dip = dn * 6 * l.bob * mv * go; c.squash = dn * l.bob * mv * go; c.tilt = sw * .07 * l.sway * mv * go; c.head = sw * .06 * l.sway * go * Math.min(mv, 1.2) + (c.excite > .5 ? Math.sin(ms / 70) * .06 : 0); c.hx = sw * 3 * l.sway * go; c.hy = dn * (curG === 'metal' ? 13 : 3.5) * go * l.bob; c.wave = sw; c.jump = c.excite > 0 ? Math.abs(Math.sin(c.excite * 7.6)) * 26 * c.excite : curG !== 'orchestra' && c.base === 'dancer' && on ? Math.abs(sw) * 9 * go : 0;
     c.blink = c.blink > 0 ? c.blink - dt : Math.random() < dt * .3 ? .13 : 0; const look = star && star !== c && Math.floor(t / 5 + c.id) % 3 === 0 ? star : null; c.gx = mix(c.gx, look ? clamp((look.x - c.x) / 200, -1, 1) : Math.sin(idle * .6 + c.id * 3) * .45, dt * 4); c.gy = mix(c.gy, look ? clamp((look.y - c.y) / 200, -.8, .8) : Math.sin(idle * .43 + c.id) * .25, dt * 4);
@@ -188,7 +250,7 @@ function frame(ms) {
   bits = bits.filter(b => (b.life -= dt) > 0); for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; cx.globalAlpha = clamp(b.life * 1.6); cx.fillStyle = b.col; if (b.note) { cx.save(); cx.translate(b.x, b.y); cx.rotate(Math.sin(b.life * 4) * .25); cx.lineWidth = 4; cx.strokeStyle = CAST.INK; cx.beginPath(); cx.ellipse(-6, 10, 8, 6, -.3, 0, TAU); cx.stroke(); cx.fill(); cx.beginPath(); cx.moveTo(1, 9); cx.lineTo(1, -16); cx.quadraticCurveTo(8, -10, 13, -4); cx.stroke(); cx.restore(); } else { cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); } } cx.globalAlpha = 1;
   SETS.curtains(cx, curG, W, H, Math.sin(idle * .7) * 3);
   if (bubble) { bubble.life -= dt; const c = bubble.c; if (bubble.life <= 0 || !cast.includes(c) || c.out) bubble = null; else talk(c, clamp(bubble.life * 4)); }
-  if (on || live) seekbar(t);
+  if (on || live) seekbar(at);
 }
 const TAU = Math.PI * 2;
 function puff(x, y, col) { if (calm.matches) return; for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; bits.push({ x, y, vx: Math.cos(a) * 130, vy: Math.sin(a) * 110, r: 9 + i % 3 * 4, life: .5, col: i % 2 ? '#fff' : col }); } }
@@ -222,7 +284,8 @@ function add(files) { const l = [...files].filter(f => /^(audio|video)\//.test(f
 $('play').onclick = () => { audio(); if (live) return stopMic(); if (playing) pause(); else if (song.ready && (ext || !song.full)) start(pos >= dur() - .2 ? 0 : pos); else open(song, true); };
 $('file').onclick = () => audio(); $('file').onchange = e => { add(e.target.files); e.target.value = ''; };
 let resume = false; $('scr').onclick = () => { const off = $('desk').className.startsWith('on'); if (off) resume = !!screen(false); else { screen(true); if (resume) start(pos); resume = false; } };
-$('tap').onclick = () => { if (!ext || !playing) return; const n = song.track.tap(now()); hold = performance.now() + 2500; say(n < 4 ? `박자에 맞춰 ${4 - n}번 더 눌러 주세요` : `맞췄어요! 빠르기 ${Math.round(song.track.bpm * song.track.rate)}`); setTimeout(describe, 2600); };
+$('tap').onclick = () => { if (!ext || !playing) return; const n = song.track.tap(now()); hold = performance.now() + 2500; say(n < 4 ? `박자에 맞춰 ${4 - n}번 더 눌러 주세요` : `맞췄어요! 빠르기 ${Math.round(song.track.tempo)}`); setTimeout(describe, 2600); };
+$('ear').onclick = async () => { const off = !!ear; try { localStorage.ear = off ? '0' : '1'; } catch { } if (off) earOff(); else await earOn(); earUI(); if (off || ear) { hold = performance.now() + 5000; say(off ? '마이크를 껐어요. 박자가 어긋나면 박자 맞추기를 두드려 주세요' : '노래를 들으면서 박자를 맞출게요'); } };
 $('mic').onclick = () => live ? stopMic() : startMic();
 $('vol').oninput = e => { if (gain) gain.gain.value = e.target.value ** 1.5; ext?.volume(+e.target.value); try { localStorage.vol = e.target.value; } catch { } }; try { if (localStorage.vol) $('vol').value = localStorage.vol; } catch { }
 $('pick').innerHTML = '<option value="auto">자동 감지</option>' + Object.keys(G).map(k => `<option value="${k}">${G[k].ko}</option>`).join(''); $('pick').onchange = e => { manual = e.target.value; cue(); describe(); seekbar(now()); };
@@ -232,5 +295,5 @@ cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), x = (e
 
 songs = DEMOS.LIST.map(d => ({ name: d.name, demo: d })); song = songs[0]; icon(); draw_list();
 const ro = new ResizeObserver(size); ro.observe($('stage')); size(); requestAnimationFrame(frame); open(song, false);
-self.APP = { addSong(o, play) { let s = songs.find(x => x.id && x.id === o.id && x.full === o.full); if (!s) { s = o; songs.unshift(s); } draw_list(); if (play) { audio(); open(s, true); } }, hint,  get cast() { return cast; }, get genre() { return curG; }, get song() { return song; }, songs, now };
+self.APP = { addSong(o, play) { let s = songs.find(x => x.id && x.id === o.id && x.full === o.full); if (!s) { s = o; songs.unshift(s); } draw_list(); if (play) { audio(); open(s, true); } }, hint,  get cast() { return cast; }, get genre() { return curG; }, get song() { return song; }, songs, now, get lip() { return [sang, cast.filter(c => /vocal|rapper|pansori/.test(c.base)).map(c => [c.mouthV, c.mouthW])]; }, get ear() { return ear && { ok: earOK(), music: ear.music, sung: ear.sung, bpm: ear.L.bpm, ref: ear.ref }; } };
 }

@@ -68,8 +68,8 @@
   const drum = (x, y, w, h, col, k = 0) => { S(col, () => { c.moveTo(x - w, y + k); c.lineTo(x - w * .95, y + h); c.ellipse(x, y + h, w * .95, w * .28, 0, Math.PI, 0, true); c.lineTo(x + w, y + k); c.closePath(); }); S('#fff8ea', () => el(x, y + k, w, w * .3)); };
 
   const R = {
-    vocal: { ko: '보컬', sig: 'mid', front(p, s) { const m = p.mouthV || 0; if (p.look.stand) { const x = 6; line(INK, 7, x, -2, x + 2, -84); line(INK, 8, x - 20, -2, x + 20, -2); mic(x + 1, -90, -.25); arm(p, -1, x - 4, -72, 14); arm(p, 1, 46 + p.wave * 12, -92 - m * 34 - p.wave * 10, 12); } else { mic(-13, -88, .5); arm(p, -1, -24, -68, 18); arm(p, 1, 50 + p.wave * 14, -84 - m * 40, 10); } } },
-    rapper: { ko: '래퍼', sig: 'mid', front(p, s) { const b = Math.sin(s.beat * Math.PI); mic(-14, -88, 1); arm(p, -1, -34, -80, 20); arm(p, 1, 40 + b * 16, -70 - Math.abs(b) * 34 * (.3 + p.act), 16); line(INK, 5, 40 + b * 16, -74 - Math.abs(b) * 34 * (.3 + p.act), 46 + b * 18, -92 - Math.abs(b) * 34 * (.3 + p.act)); } },
+    vocal: { ko: '보컬', sig: 'mid', front(p, s) { const m = p.mouthV || 0; if (p.look.stand) { const x = 6; line(INK, 7, x, -2, x - 18, -62); line(INK, 8, x - 20, -2, x + 20, -2); mic(x - 19, -68, .3); arm(p, -1, x - 17, -52, 14); arm(p, 1, 46 + p.wave * 12, -92 - m * 34 - p.wave * 10, 12); } else { mic(-22, -68, .55); arm(p, -1, -33, -49, 18); arm(p, 1, 50 + p.wave * 14, -84 - m * 40, 10); } } },
+    rapper: { ko: '래퍼', sig: 'mid', front(p, s) { const b = Math.sin(s.beat * Math.PI); mic(-24, -70, .9); arm(p, -1, -41, -59, 20); arm(p, 1, 40 + b * 16, -70 - Math.abs(b) * 34 * (.3 + p.act), 16); line(INK, 5, 40 + b * 16, -74 - Math.abs(b) * 34 * (.3 + p.act), 46 + b * 18, -92 - Math.abs(b) * 34 * (.3 + p.act)); } },
     pansori: { ko: '소리꾼', sig: 'mid', front(p, s) { const m = p.mouthV || 0, a = -.5 - m * .7 + p.wave * .3; arm(p, -1, -30, -58, 14); const x = 48, y = -76 - m * 26; arm(p, 1, x, y, 10); at(x, y, a, () => { S('#fff6e0', () => { c.moveTo(0, 0); c.arc(0, 0, 46, -1.25, .75); c.closePath(); }, 3.5); for (let i = 0; i < 7; i++) { const q = -1.25 + i / 6 * 2; line('#c33d2e', 2, 0, 0, 44 * Math.cos(q), 44 * Math.sin(q)); } }); } },
     dancer: { ko: '댄서', sig: 'kick', front(p, s) { const b = s.beat * Math.PI, k = .35 + .65 * p.act, q = Math.floor(s.beat / 8) % 3; const L = q === 0 ? [-46, -84 - Math.sin(b) * 34 * k] : q === 1 ? [-66 - Math.cos(b) * 14, -104 - 46 * k] : [-52 * Math.cos(b * .5), -70]; const Q = q === 0 ? [46, -84 + Math.sin(b) * 34 * k] : q === 1 ? [66 - Math.cos(b) * 14, -104 - 46 * k] : [52, -70 - Math.abs(Math.sin(b)) * 50 * k]; arm(p, -1, ...L, 14); arm(p, 1, ...Q, 14); } },
     eguitar: { ko: '일렉기타', sig: 'mid', front(p, s) { guitar(p, s, p.look.gtr, p.look.inst, 66, s.H.mid, 3); } },
@@ -206,8 +206,8 @@
       else { const r = m === 'wide' ? 8.6 : 7.2; S(INK, () => el(x, y, r, r * 1.18), 0); S('#fff', () => { el(x - 2.4, y - 3.4, 2.8); el(x + 2.6, y + 3, 1.3); }, 0); if (m === 'half') { S(l.skin, () => c.rect(x - 11, y - 13, 22, 11), 0); line(INK, 4, x - 10, y - 2, x + 10, y - 2); } }
       if (p.excite > .2 || e === 'wide') line(INK, 3.6, x - 8, y - 17 + k * 2, x + 8, y - 17 - k * 2);
     }
-    const mv = p.mouthV || 0, X = lx, Y = 25 + ly; if (R[p.base].wind) S('#7a2c33', () => el(X * .4, 26, 4.5 + p.act * 2), 3);
-    else if (mv > .08) { S('#7a2430', () => { const w = 9 + mv * 6, h = 3 + mv * 15; el(X, Y + h * .4, w, h); }, 3.6); S('#ff8d8d', () => el(X, Y + mv * 12, 5 + mv * 2, 1 + mv * 5), 0); }
+    const mv = p.mouthV || 0, X = lx, Y = 23 + ly; if (R[p.base].wind) S('#7a2c33', () => el(X * .4, 26, 4.5 + p.act * 2), 3);
+    else if (mv > .08) { S('#7a2430', () => { const q = p.mouthW || 0, w = (9 + mv * 6) * (q < 0 ? 1 + q * .42 : 1 + q * .4), h = (3 + mv * 15) * (q > 0 ? 1 - q * .3 : 1); el(X, Y + h * .4, w, h); }, 3.6); if (mv > .3) S('#ff8d8d', () => el(X, Y + mv * 12 * (p.mouthW > 0 ? 1 - p.mouthW * .3 : 1), (5 + mv * 2) * (1 + (p.mouthW || 0) * .35), 1 + mv * 4), 0); }
     else if (p.excite > .5) S('#7a2430', () => { c.moveTo(X - 11, Y - 3); c.quadraticCurveTo(X, Y + 17, X + 11, Y - 3); c.closePath(); }, 3.6);
     else S(null, () => c.arc(X, Y - 6, 8, .35, Math.PI - .35), 3.8);
     if (l.acc && ACC[l.acc] && l.acc !== 'phones') { c.save(); c.translate(lx, ly); ACC[l.acc](l.accC === '#fff' && l.acc === 'shades' ? '#2f2a33' : l.accC); c.restore(); }
