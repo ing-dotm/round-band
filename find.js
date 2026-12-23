@@ -7,7 +7,8 @@ const say = t => { const li = document.createElement('li'); li.textContent = t; 
 const toSong = r => ({ id: r.trackId, name: `${r.trackName} – ${r.artistName}`, title: r.trackName, artist: r.artistName, genre: r.primaryGenreName, url: r.previewUrl, ms: r.trackTimeMillis, art: r.artworkUrl100, link: r.trackViewUrl });
 async function look(q) {
   if (memo[q]) return memo[q]; ctl?.abort(); ctl = new AbortController();
-  for (const country of ['US', 'JP']) { const get = () => fetch('https://itunes.apple.com/search?' + new URLSearchParams({ term: q, country, media: 'music', entity: 'song', limit: 25 }), { signal: ctl.signal }); let r = await get(); if (!r.ok) { await new Promise(k => setTimeout(k, 2500)); r = await get(); } if (!r.ok) throw Error('busy'); const l = (await r.json()).results.filter(x => x.previewUrl && x.trackId).map(toSong); if (l.length) return memo[q] = l; }
+  // media=music 을 넣으면 애플이 아이폰 요청을 음악 앱 주소(musics://)로 돌려보내 실패한다. entity 만 쓴다
+  for (const country of ['US', 'JP']) { const get = () => fetch('https://itunes.apple.com/search?' + new URLSearchParams({ term: q, country, entity: 'song', limit: 25 }), { signal: ctl.signal }); let r = await get(); if (!r.ok) { await new Promise(k => setTimeout(k, 2500)); r = await get(); } if (!r.ok) throw Error('busy'); const l = (await r.json()).results.filter(x => x.kind === 'song' && x.previewUrl && x.trackId).map(toSong); if (l.length) return memo[q] = l; }
   return memo[q] = [];
 }
 const tidy = t => t.replace(/[\[(【][^\])】]*(official|video|audio|lyric|m\/?v|remaster|가사|live|4k|hd)[^\])】]*[\])】]/gi, ' ').replace(/official|music video|\bm\/?v\b|lyrics?/gi, ' ').replace(/[–—|"'‘’“”]/g, ' ').replace(/\s+/g, ' ').trim();
