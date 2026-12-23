@@ -29,7 +29,7 @@
     await (api ||= script('https://www.youtube.com/iframe_api', ok => { window.onYouTubeIframeAPIReady = ok; }).catch(e => { api = null; throw e; }));
     const box = document.getElementById('tv'); box.hidden = false; box.className = ''; yt?.destroy(); const d = document.createElement('div'); box.replaceChildren(d); let p; const ck = clock(() => p?.getCurrentTime?.() || 0);
     await new Promise((ok, no) => { p = yt = new YT.Player(d, { videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: { onReady: ok, onError: e => { const m = Error(e.data === 101 || e.data === 150 ? '이 영상은 다른 사이트에서 틀 수 없게 막혀 있어요. 다른 영상으로 해 주세요' : '영상을 열지 못했어요. 링크를 확인해 주세요'); no(m); on('error', m); }, onStateChange: e => { if (e.data === 1) { ck.run(true); on('play'); } if (e.data === 2 || e.data === 3) { ck.run(false); if (e.data === 2) on('pause'); } if (e.data === 0) { ck.run(false); on('end'); } } } }); });
-    return { play: () => p.playVideo(), pause: () => p.pauseVideo(), seek: t => { ck.set(t); p.seekTo(t, true); }, time: () => ck.time(), dur: () => p.getDuration() || 0, volume: v => p.setVolume(v * 100), close() { try { p.destroy(); } catch { } if (yt === p) yt = null; box.hidden = true; } };
+    return { video: true, play: () => p.playVideo(), pause: () => p.pauseVideo(), seek: t => { ck.set(t); p.seekTo(t, true); }, time: () => ck.time(), dur: () => p.getDuration() || 0, volume: v => p.setVolume(v * 100), close() { try { p.destroy(); } catch { } if (yt === p) yt = null; box.hidden = true; } };
   }
   // 애플 퍼가기 플레이어: 개발자 토큰 없이 구독자가 로그인해 전곡을 듣는다. 재생 위치를 알려 주지 않아 시작은 사용자가 맞춘다
   function embed(sg, on) {

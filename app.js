@@ -25,12 +25,17 @@ const now = () => live ? liveT : ext ? playing ? ext.time() : pos : playing ? cl
 const say = t => { $('msg').textContent = t; };
 function halt() { if (src) { src.onended = null; try { src.stop(); } catch { } src = null; } }
 function start(at) {
-  if (ext) { audio(); if (ext.manual) hold = 0; pos = at; if (Math.abs(ext.time() - at) > .5) ext.seek(at); Promise.resolve(ext.play()).catch(() => say('플레이어의 재생 버튼을 눌러 주세요')); return; }
+  if (ext) { audio(); if (ext.manual) hold = 0; if (ext.video && $('desk').className === 'off') screen(true); pos = at; if (Math.abs(ext.time() - at) > .5) ext.seek(at); Promise.resolve(ext.play()).catch(() => say('플레이어의 재생 버튼을 눌러 주세요')); return; }
   halt(); audio(); src = ac.createBufferSource(); src.buffer = song.buf; src.connect(gain); pos = at; startAt = ac.currentTime - at; playing = true; src.start(0, at);
   src.onended = () => { if (playing && !live) next(); }; icon(); describe();
 }
 function pause() { pos = now(); playing = false; if (ext) ext.pause(); halt(); icon(); }
-function leave() { ext?.close(); ext = null; $('tap').hidden = true; }
+function leave() { ext?.close(); ext = null; $('tap').hidden = $('scr').hidden = true; $('desk').className = ''; }
+// 플레이어 화면 켜고 끄기. 유튜브는 영상을 숨긴 채 소리만 트는 것을 허용하지 않아, 끄면 재생도 멈춘다
+function screen(on) {
+  $('desk').className = (on ? 'on' : 'off') + (ext?.video ? '' : ' wide'); $('scr').textContent = on ? '화면 끄기' : '화면 켜기'; $('scr').setAttribute('aria-pressed', !on);
+  if (!on && ext?.video && playing) { pause(); hold = performance.now() + 7000; say('화면을 다시 켜면 이어서 나와요'); return true; }
+}
 function icon() { $('play').innerHTML = playing || live ? '<svg viewBox="0 0 26 26"><rect x="3" y="2" width="7" height="22" rx="2"/><rect x="16" y="2" width="7" height="22" rx="2"/></svg>' : '<svg viewBox="0 0 26 26"><path d="M6 3.5v19a1.5 1.5 0 0 0 2.3 1.2l14-9.5a1.5 1.5 0 0 0 0-2.4l-14-9.5A1.5 1.5 0 0 0 6 3.5z"/></svg>'; $('play').setAttribute('aria-label', playing ? '일시정지' : live ? '마이크 끄기' : '재생'); }
 function next() { pos = 0; playing = false; halt(); leave(); const i = songs.indexOf(song); open(songs[(i + 1) % songs.length], true); }
 
@@ -69,8 +74,8 @@ async function open(sg, auto) {
   } catch (e) { if (my === token) { hold = performance.now() + 7000; say(e.message || '노래를 열지 못했어요'); songs = songs.filter(s => s !== sg); const back = songs.find(s => s.ready); if (back) { song = back; $('title').textContent = back.name; } draw_list(); wave(); } return; }
   if (my !== token) return;
   if (sg.full) {
-    say('플레이어를 여는 중이에요…'); let e; try { e = await PLAYERS.open(sg, (ev, err) => { if (my !== token || (ext && ext !== e)) return; if (ev === 'play') { playing = true; icon(); describe(); } if (ev === 'pause') { pos = e ? e.time() : 0; playing = false; icon(); } if (ev === 'end') next(); if (ev === 'error') { hold = performance.now() + 9000; say(err.message); } }); } catch (x) { if (my === token) { hold = performance.now() + 9000; say(x?.message || '전곡 재생을 시작하지 못했어요'); } return; }
-    if (my !== token) return e.close(); ext = e; ext.volume(+$('vol').value); $('tap').hidden = false; wave(); if (ext.manual) { hold = performance.now() + 6e5; say('위에서 노래를 틀고, 소리가 나면 재생을 누르세요'); } else if (auto) { start(0); setTimeout(() => { if (ext === e && !playing) { hold = performance.now() + 6000; say(sg.yt ? '영상의 재생 버튼을 눌러 주세요' : '재생 버튼을 한 번 더 눌러 주세요'); } }, 2500); } else describe(); return;
+    say('플레이어를 여는 중이에요…'); $('desk').className = sg.yt ? 'on' : 'on wide'; if (sg.full === 'am') $('desk').className = ''; let e; try { e = await PLAYERS.open(sg, (ev, err) => { if (my !== token || (ext && ext !== e)) return; if (ev === 'play') { playing = true; icon(); describe(); } if (ev === 'pause') { pos = e ? e.time() : 0; playing = false; icon(); } if (ev === 'end') next(); if (ev === 'error') { hold = performance.now() + 9000; say(err.message); } }); } catch (x) { if (my === token) { hold = performance.now() + 9000; say(x?.message || '전곡 재생을 시작하지 못했어요'); $('desk').className = ''; $('tv').hidden = true; } return; }
+    if (my !== token) return e.close(); ext = e; ext.volume(+$('vol').value); $('tap').hidden = false; $('scr').hidden = sg.full === 'am'; $('scr').textContent = '화면 끄기'; $('scr').setAttribute('aria-pressed', 'false'); wave(); if (ext.manual) { hold = performance.now() + 6e5; say('위에서 노래를 틀고, 소리가 나면 재생을 누르세요'); } else if (auto) { start(0); setTimeout(() => { if (ext === e && !playing) { hold = performance.now() + 6000; say(sg.yt ? '영상의 재생 버튼을 눌러 주세요' : '재생 버튼을 한 번 더 눌러 주세요'); } }, 2500); } else describe(); return;
   }
   wave(); if (auto) start(0); describe(); if (sg.x) deep(sg);
 }
@@ -216,6 +221,7 @@ function add(files) { const l = [...files].filter(f => /^(audio|video)\//.test(f
 
 $('play').onclick = () => { audio(); if (live) return stopMic(); if (playing) pause(); else if (song.ready && (ext || !song.full)) start(pos >= dur() - .2 ? 0 : pos); else open(song, true); };
 $('file').onclick = () => audio(); $('file').onchange = e => { add(e.target.files); e.target.value = ''; };
+let resume = false; $('scr').onclick = () => { const off = $('desk').className.startsWith('on'); if (off) resume = !!screen(false); else { screen(true); if (resume) start(pos); resume = false; } };
 $('tap').onclick = () => { if (!ext || !playing) return; const n = song.track.tap(now()); hold = performance.now() + 2500; say(n < 4 ? `박자에 맞춰 ${4 - n}번 더 눌러 주세요` : `맞췄어요! 빠르기 ${Math.round(song.track.bpm * song.track.rate)}`); setTimeout(describe, 2600); };
 $('mic').onclick = () => live ? stopMic() : startMic();
 $('vol').oninput = e => { if (gain) gain.gain.value = e.target.value ** 1.5; ext?.volume(+e.target.value); try { localStorage.vol = e.target.value; } catch { } }; try { if (localStorage.vol) $('vol').value = localStorage.vol; } catch { }

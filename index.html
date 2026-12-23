@@ -17,7 +17,6 @@ body{margin:0;display:flex;flex-direction:column;background:var(--dock);color:va
 #stage{flex:1;min-height:0;position:relative;background:#2a1c22}
 canvas{display:block;width:100%;height:100%}
 #view{position:absolute;inset:0;touch-action:manipulation;cursor:pointer}
-#tv{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:min(356px,calc(100% - 24px));height:200px;border:4px solid var(--ink);border-radius:12px;overflow:hidden;background:#000}#tv[hidden],#tap[hidden]{display:none}#tv.am{height:183px;background:#fff}#tv iframe{display:block;width:100%;height:100%;border:0}
 #drop{position:absolute;inset:12px;border:5px dashed #fff;border-radius:22px;background:rgba(42,28,34,.72);color:#fff;font:32px Jua,sans-serif;display:none;place-items:center;text-align:center;pointer-events:none}
 .drag #drop{display:grid}
 footer{border-top:5px solid var(--ink);padding:12px max(16px,calc(50vw - 620px)) 14px;display:grid;gap:10px}
@@ -41,7 +40,7 @@ select{font-size:16px;padding:0 10px}
 #list{display:flex;gap:8px;overflow-x:auto;flex:1;padding:4px;scrollbar-width:thin;scrollbar-color:var(--ink) transparent}
 #list button{max-width:220px;display:block;overflow:hidden;text-overflow:ellipsis}#opt .file{background:#fff;color:var(--ink)}#opt .file:hover{background:#fff3dc}
 @media(max-width:760px){#opt{flex-wrap:wrap}#list{flex-basis:100%}#opt>button,#opt .file{flex:1 1 auto;padding:0 8px;font-size:16px}#opt{gap:8px}.volw{display:none!important}footer{gap:8px}}
-@media(max-width:480px){#tap:not([hidden])+#mic{display:none}#pickw span{display:none}select{max-width:116px}}
+@media(max-width:480px){#pickw span{display:none}select{max-width:116px}}
 @media(max-height:560px){footer{gap:5px;padding-block:7px}#seek{height:30px}#play{width:46px;height:46px}}
 #find{width:min(620px,100vw - 24px);height:min(720px,100dvh - 40px);border:4px solid var(--ink);border-radius:22px;padding:0;background:#fff8ea;color:var(--ink);overflow:hidden}
 #find[open]{display:flex;flex-direction:column}#find::backdrop{background:rgba(42,28,34,.6)}
@@ -54,30 +53,45 @@ select{font-size:16px;padding:0 10px}
 #hits small{display:block;font:15px "Gowun Dodum",sans-serif}
 #hits a,#hits .full{color:var(--ink);font-size:15px;padding:13px 8px;flex:none}#hits .full{border:3px solid var(--ink);background:#fff;min-height:44px;padding:0 12px}
 #tip{margin:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));font-size:14px;border-top:2px solid var(--ink)}
+[hidden]{display:none!important}
+#tv{border:4px solid var(--ink);border-radius:14px;overflow:hidden;background:#000;height:208px}#tv.am{background:#fff;height:183px}#tv iframe{display:block;width:100%;height:100%;border:0}
+#desk.on{grid-template-columns:min(364px,40vw) minmax(0,1fr);column-gap:18px;align-content:center}
+#desk.on #tv{grid-row:1/4;align-self:center}#desk.on .row{grid-column:2}
+#desk.on #mic{display:none}
+#desk.off #tv{position:absolute;width:2px;height:2px;border:0;opacity:0;pointer-events:none}
+@media(max-width:1000px){#desk.on .volw,#desk.on #pickw span,#desk.on .file{display:none}}
+@media(max-width:760px){
+#desk.on{grid-template-columns:208px minmax(0,1fr);column-gap:12px}
+#desk.on #tv{grid-row:1}#desk.on .row{grid-column:1/-1}
+#desk.on #top{grid-column:2;flex-wrap:wrap;align-content:center;gap:10px}#desk.on #now{flex-basis:100%;order:-1}#desk.on #msg{white-space:normal}
+#desk.on.wide #tv{grid-column:1/-1}#desk.on.wide #top{grid-column:1/-1;flex-wrap:nowrap}#desk.on.wide #now{flex-basis:0;order:0}
+#desk.on #list,#desk.on .file,#desk.off .file,#desk.off #mic{display:none}
+}
 </style>
 </head>
 <body>
-<main id="stage"><canvas id="view" role="img" aria-label="캐릭터 악단이 연주하는 무대"></canvas><div id="tv" hidden></div><div id="drop">여기에 노래를 놓으면<br>단원들이 연주해요</div></main>
-<footer>
-  <div class="row"><button id="play" aria-label="재생"></button><div id="now"><h1 id="title">커튼을 바꿔라</h1><p id="msg" aria-live="polite">재생을 누르면 합주가 시작돼요</p></div>
+<main id="stage"><canvas id="view" role="img" aria-label="캐릭터 악단이 연주하는 무대"></canvas><div id="drop">여기에 노래를 놓으면<br>단원들이 연주해요</div></main>
+<footer id="desk">
+  <div id="tv" hidden></div>
+  <div class="row" id="top"><button id="play" aria-label="재생"></button><div id="now"><h1 id="title">커튼을 바꿔라</h1><p id="msg" aria-live="polite">재생을 누르면 합주가 시작돼요</p></div>
     <label class="pick" id="pickw"><span>무대</span><select id="pick"></select></label>
     <label class="pick volw"><span>소리</span><input id="vol" type="range" min="0" max="1" step=".01" value=".8"></label></div>
   <div class="row"><canvas id="seek" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas><span id="time">0:00</span></div>
-  <div class="row" id="opt"><button id="search" aria-pressed="true">노래 찾기</button><label class="file">파일 열기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" multiple></label><button id="tap" hidden>박자 맞추기</button><button id="mic" aria-pressed="false">마이크</button><div id="list" aria-label="재생 목록"></div></div>
+  <div class="row" id="opt"><button id="search" aria-pressed="true">노래 찾기</button><label class="file">파일 열기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" multiple></label><button id="scr" hidden aria-pressed="false">화면 끄기</button><button id="tap" hidden>박자 맞추기</button><button id="mic" aria-pressed="false">마이크</button><div id="list" aria-label="재생 목록"></div></div>
 </footer>
 <dialog id="find" aria-label="노래 찾기">
   <form id="ask"><input id="q" type="search" placeholder="가수, 제목 또는 유튜브 링크" enterkeyhint="search" autocomplete="off" aria-label="가수나 노래 제목"><button type="button" id="shut">닫기</button></form>
   <ul id="hits"></ul>
   <p id="tip">노래를 누르면 30초 미리듣기, 전곡을 누르면 애플뮤직 구독으로 끝까지 들어요. 유튜브 링크도 붙여 넣을 수 있어요. 미리듣기 제공: iTunes</p>
 </dialog>
-<script src="dsp.js"></script>
-<script src="ai.js"></script>
-<script src="demos.js"></script>
-<script src="chars.js"></script>
-<script src="sets.js"></script>
-<script src="config.js"></script>
-<script src="players.js"></script>
-<script src="app.js"></script>
-<script src="find.js?v=2"></script>
+<script src="dsp.js?v=3"></script>
+<script src="ai.js?v=3"></script>
+<script src="demos.js?v=3"></script>
+<script src="chars.js?v=3"></script>
+<script src="sets.js?v=3"></script>
+<script src="config.js?v=3"></script>
+<script src="players.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="find.js?v=3"></script>
 </body>
 </html>
