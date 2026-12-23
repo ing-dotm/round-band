@@ -31,6 +31,21 @@
     await new Promise((ok, no) => { p = yt = new YT.Player(d, { videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: { onReady: ok, onError: e => { const m = Error(e.data === 101 || e.data === 150 ? '이 영상은 다른 사이트에서 틀 수 없게 막혀 있어요. 다른 영상으로 해 주세요' : '영상을 열지 못했어요. 링크를 확인해 주세요'); no(m); on('error', m); }, onStateChange: e => { if (e.data === 1) { ck.run(true); on('play'); } if (e.data === 2 || e.data === 3) { ck.run(false); if (e.data === 2) on('pause'); } if (e.data === 0) { ck.run(false); on('end'); } } } }); });
     return { video: true, play: () => p.playVideo(), pause: () => p.pauseVideo(), seek: t => { ck.set(t); p.seekTo(t, true); }, time: () => ck.time(), dur: () => p.getDuration() || 0, volume: v => p.setVolume(v * 100), close() { try { p.destroy(); } catch { } if (yt === p) yt = null; box.hidden = true; } };
   }
+  // 스포티파이 공식 임베드: 키 없이 쓰고 재생 위치를 알려 준다. 전곡은 스포티파이에 로그인한 사람만 나온다
+  let spApi;
+  async function spotify(sg, on) {
+    const api = await (spApi ||= new Promise((ok, no) => { window.onSpotifyIframeApiReady = ok; script('https://open.spotify.com/embed/iframe-api/v1').catch(no); setTimeout(() => no(Error('스포티파이 플레이어가 응답하지 않아요. 잠시 뒤 다시 해 주세요')), 15000); }).catch(e => { spApi = null; throw e; }));
+    const box = document.getElementById('tv'), d = document.createElement('div'); box.replaceChildren(d); box.className = 'sp'; box.hidden = false;
+    let pos = 0, len = 0, was = null, open = true, told = false; const ck = clock(() => pos), c = await new Promise(ok => api.createController(d, { uri: 'spotify:track:' + sg.sp, width: '100%', height: 152 }, ok));
+    c.addListener('playback_update', e => {
+      if (!open) return; const v = e.data, near = len && pos > len - 2.5; if (v.duration) len = v.duration / 1000; const run = !v.isPaused && !v.isBuffering;
+      if (v.isPaused && near && was) { was = false; ck.run(false); pos = 0; return on('end'); }
+      if (v.isPaused && was && !told && pos > 28 && pos < 31 && len > 40) { told = true; on('error', Error('30초에서 멈췄다면 플레이어에서 스포티파이에 로그인해 주세요')); }
+      pos = v.position / 1000; if (run !== was) { was = run; ck.run(run); on(run ? 'play' : 'pause'); }
+      if (run && !told && len && len < 31 && sg.ms > 40000) { told = true; on('error', Error('30초만 나와요. 플레이어에서 스포티파이에 로그인하면 전곡이 나와요')); }
+    });
+    return { play: () => pos > .3 ? c.resume() : c.play(), pause: () => c.pause(), seek: t => { ck.set(t); c.seek(t); }, time: () => ck.time(), dur: () => len || sg.ms / 1000 || 0, volume() { }, close() { open = false; try { c.destroy(); } catch { } box.replaceChildren(); box.className = ''; box.hidden = true; } };
+  }
   // 애플 퍼가기 플레이어: 개발자 토큰 없이 구독자가 로그인해 전곡을 듣는다. 재생 위치를 알려 주지 않아 시작은 사용자가 맞춘다
   function embed(sg, on) {
     const box = document.getElementById('tv'), f = document.createElement('iframe'); f.allow = 'autoplay *; encrypted-media *; fullscreen *; clipboard-write'; f.title = '애플뮤직 플레이어'; f.src = `https://embed.music.apple.com/${CONFIG.country || 'kr'}/song/${sg.id}`; box.replaceChildren(f); box.className = 'am'; box.hidden = false;
@@ -48,5 +63,5 @@
     m.addEventListener('playbackStateDidChange', st); await m.setQueue({ song: id });
     return { play: () => m.play(), pause: () => m.pause(), seek: t => { ck.set(t); return m.seekToTime(t); }, time: () => ck.time(), dur: () => m.currentPlaybackDuration || sg.ms / 1000 || 0, volume: v => { m.volume = v; }, close() { open = false; m.removeEventListener('playbackStateDidChange', st); m.stop(); } };
   }
-  self.PLAYERS = { Loop, open: (sg, on) => sg.yt ? youtube(sg.yt, on) : sg.full === 'em' ? embed(sg, on) : apple(sg, on), ytId: s => (s.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/) || [])[1] };
+  self.PLAYERS = { Loop, open: (sg, on) => sg.yt ? youtube(sg.yt, on) : sg.sp ? spotify(sg, on) : sg.full === 'em' ? embed(sg, on) : apple(sg, on), spId: s => (s.match(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:embed\/)?track\/|spotify:track:)(\w{22})/) || [])[1], ytId: s => (s.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/) || [])[1] };
 })();

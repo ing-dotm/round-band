@@ -53,8 +53,10 @@ select{font-size:16px;padding:0 10px}
 #hits small{display:block;font:15px "Gowun Dodum",sans-serif}
 #hits a,#hits .full{color:var(--ink);font-size:15px;padding:13px 8px;flex:none}#hits .full{border:3px solid var(--ink);background:#fff;min-height:44px;padding:0 12px}
 #tip{margin:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));font-size:14px;border-top:2px solid var(--ink)}
+#how{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;font:16px Jua,sans-serif;border-bottom:2px solid var(--ink)}#how select{max-width:none}
+.paste{padding:14px 10px;display:grid;gap:12px;width:100%;justify-items:start}.paste b{font:400 20px/1.25 Jua,sans-serif}.paste p{margin:0}#hits .paste a{font:17px/1 Jua,sans-serif;background:var(--ink);color:#fff;border-radius:14px;padding:15px 18px;text-decoration:none}#paste{width:100%;height:46px;font:16px "Gowun Dodum",sans-serif;border:3px solid var(--ink);border-radius:14px;padding:0 14px;background:#fff;color:var(--ink)}#hits .paste button{border:3px solid var(--ink);background:#fff;padding:0 15px}
 [hidden]{display:none!important}
-#tv{border:4px solid var(--ink);border-radius:14px;overflow:hidden;background:#000;height:208px}#tv.am{background:#fff;height:183px}#tv iframe{display:block;width:100%;height:100%;border:0}
+#tv{border:4px solid var(--ink);border-radius:14px;overflow:hidden;background:#000;height:208px}#tv.am{background:#fff;height:183px}#tv.sp{height:160px;background:#282828}#tv iframe{display:block;width:100%;height:100%;border:0}
 #desk.on{grid-template-columns:min(364px,40vw) minmax(0,1fr);column-gap:18px;align-content:center}
 #desk.on #tv{grid-row:1/4;align-self:center}#desk.on .row{grid-column:2}
 #desk.on #mic{display:none}
@@ -80,18 +82,19 @@ select{font-size:16px;padding:0 10px}
   <div class="row" id="opt"><button id="search" aria-pressed="true">노래 찾기</button><label class="file">파일 열기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg" multiple></label><button id="scr" hidden aria-pressed="false">화면 끄기</button><button id="tap" hidden>박자 맞추기</button><button id="mic" aria-pressed="false">마이크</button><div id="list" aria-label="재생 목록"></div></div>
 </footer>
 <dialog id="find" aria-label="노래 찾기">
-  <form id="ask"><input id="q" type="search" placeholder="가수, 제목 또는 유튜브 링크" enterkeyhint="search" autocomplete="off" aria-label="가수나 노래 제목"><button type="button" id="shut">닫기</button></form>
+  <form id="ask"><input id="q" type="search" placeholder="가수, 제목 또는 링크" enterkeyhint="search" autocomplete="off" aria-label="가수나 노래 제목"><button type="button" id="shut">닫기</button></form>
+  <label id="how">전곡은 어디로 들을까요?<select id="via"><option value="apple">애플뮤직</option><option value="sp">스포티파이</option><option value="yt">유튜브</option></select></label>
   <ul id="hits"></ul>
-  <p id="tip">노래를 누르면 30초 미리듣기, 전곡을 누르면 애플뮤직 구독으로 끝까지 들어요. 유튜브 링크도 붙여 넣을 수 있어요. 미리듣기 제공: iTunes</p>
+  <p id="tip">노래를 누르면 30초 미리듣기, 전곡을 누르면 위에서 고른 앱으로 끝까지 들어요. 미리듣기 제공: iTunes</p>
 </dialog>
-<script src="dsp.js?v=3"></script>
-<script src="ai.js?v=3"></script>
-<script src="demos.js?v=3"></script>
-<script src="chars.js?v=3"></script>
-<script src="sets.js?v=3"></script>
-<script src="config.js?v=3"></script>
-<script src="players.js?v=3"></script>
-<script src="app.js?v=3"></script>
-<script src="find.js?v=3"></script>
+<script src="dsp.js?v=4"></script>
+<script src="ai.js?v=4"></script>
+<script src="demos.js?v=4"></script>
+<script src="chars.js?v=4"></script>
+<script src="sets.js?v=4"></script>
+<script src="config.js?v=4"></script>
+<script src="players.js?v=4"></script>
+<script src="app.js?v=4"></script>
+<script src="find.js?v=4"></script>
 </body>
 </html>
